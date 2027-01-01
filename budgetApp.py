@@ -1,85 +1,71 @@
 class Category:
-    def __init__(self, description):
-        self.description = description
+    def __init__(self, name):
+        self.name = name
         self.ledger = []
-        self.__balance = 0.0
 
-    def __repr__(self):
-        header = self.description.center(30, "*") + "\n"
-        ledger = ""
-        for item in self.ledger:
-            # format description and amount
-            line_description = "{:<23}".format(item["description"])
-            line_amount = "{:>7.2f}".format(item["amount"])
-            # Truncate ledger description and amount to 23 and 7 characters respectively
-            ledger += "{}{}\n".format(line_description[:23], line_amount[:7])
-        total = "Total: {:.2f}".format(self.__balance)
-        return header + ledger + total
+    def deposit(self, amount, description = ""):
+        self.ledger.append({'amount':amount,'description':description})
 
-    def deposit(self, amount, description=""):
-        self.ledger.append({"amount": amount, "description": description})
-        self.__balance += amount
-
-    def withdraw(self, amount, description=""):
-        if self.__balance - amount >= 0:
-            self.ledger.append({"amount": -1 * amount, "description": description})
-            self.__balance -= amount
+    def withdraw(self, amount, description = ''):
+        if self.check_funds(amount):
+            self.ledger.append({'amount':-amount, 'description':description})
             return True
-        else:
-            return False
+        return False
 
     def get_balance(self):
-        return self.__balance
-
-    def transfer(self, amount, category_instance):
-        if self.withdraw(amount, "Transfer to {}".format(category_instance.description)):
-            category_instance.deposit(amount, "Transfer from {}".format(self.description))
+        return sum(entry['amount'] for entry in self.ledger)
+        
+    def transfer(self, amount, category):
+        if self.withdraw(amount, f'Transfer to {category.name}'):
+            category.deposit(amount, f'Transfer from {self.name}')
             return True
-        else:
-            return False
+        return False
 
     def check_funds(self, amount):
-        if self.__balance >= amount:
-            return True
-        else:
-            return False
+        return amount <= self.get_balance()
 
+    def __len__(self):
+        return len(self.ledger)
 
-def create_spend_chart(categories):
-    spent_amounts = []
-    # Get total spent in each category
+    def __getitem__(self, index):
+        return self.ledger[index]
+
+    def __iter__(self):
+        return iter(self.ledger)
+
+    def __str__(self):
+        title = f'{self.name[:30]:*^30}'
+        lines = [title]
+
+        for entry in self.ledger:
+            desc = f"{entry['description'][:23]:<23}"
+            amt = f"{entry['amount']:.2f}"[:7]
+            lines.append(f'{desc}{amt:>7}')
+
+        total_line = f'Total: {self.get_balance():.2f}'
+        lines.append(f'{total_line:<30}')
+
+        return '\n'.join(lines)
+
+def create_spend_summary(categories):
+    if not categories:
+        return {}
+
+    spend_by_category = {}
     for category in categories:
-        spent = 0
-        for item in category.ledger:
-            if item["amount"] < 0:
-                spent += abs(item["amount"])
-        spent_amounts.append(round(spent, 2))
+        spent = sum(-entry['amount'] for entry in category if entry['amount'] < 0)
+        spend_by_category[category.name] = spent
 
-    # Calculate percentage rounded down to the nearest 10
-    total = round(sum(spent_amounts), 2)
-    spent_percentage = list(map(lambda amount: int((((amount / total) * 10) // 1) * 10), spent_amounts))
+    total_spent = sum(spend_by_category.values())
 
-    # Create the bar chart substrings
-    header = "Percentage spent by category\n"
+    if total_spent == 0:
+        return {name: 0.0 for name in spend_by_category}
 
-    chart = ""
-    for value in reversed(range(0, 101, 10)):
-        chart += str(value).rjust(3) + '|'
-        for percent in spent_percentage:
-            if percent >= value:
-                chart += " o "
-            else:
-                chart += "   "
-        chart += " \n"
+    return {
+        name: round((spent/total_spent) * 100, 2)
+        for name, spent in spend_by_category.items()
+    }
 
-    footer = "    " + "-" * ((3 * len(categories)) + 1) + "\n"
-    descriptions = list(map(lambda category: category.description, categories))
-    max_length = max(map(lambda description: len(description), descriptions))
-    descriptions = list(map(lambda description: description.ljust(max_length), descriptions))
-    for x in zip(*descriptions):
-        footer += "    " + "".join(map(lambda s: s.center(3), x)) + " \n"
-
-    return (header + chart + footer).rstrip("\n")
 
 food = Category('Food')
 food.deposit(1000, 'initial deposit')
@@ -88,3 +74,11 @@ food.withdraw(15.89, 'restaurant and more food for dessert')
 clothing = Category('Clothing')
 food.transfer(50, clothing)
 print(food)
+
+food = Category('Food')
+food.deposit(200)
+food.withdraw(75)
+clothing = Category('Clothing')
+clothing.deposit(100)
+clothing.withdraw(25)
+print(create_spend_summary([food, clothing]))
